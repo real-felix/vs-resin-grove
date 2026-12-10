@@ -106,7 +106,7 @@ public sealed class BlockEntityTappedLog : BlockEntity
     public override void GetBlockInfo(IPlayer forPlayer, StringBuilder dsc) =>
         dsc.AppendLine(Lang.Get("resingrove:tap-info"));
 
-    private sealed class TapTextureSource(ITexPositionSource blockSource, string metal) : ITexPositionSource
+    internal sealed class TapTextureSource(ITexPositionSource blockSource, string metal) : ITexPositionSource
     {
         public Size2i AtlasSize => blockSource.AtlasSize
             ?? throw new InvalidOperationException("Block texture atlas has no size.");

@@ -16,12 +16,61 @@ public sealed class BlockEntityHangingBucket : BlockEntity
     private int capacity = 8;
     private MeshData? mesh;
     private bool removing;
+    private float visualOffset;
+    internal float VisualOffset => Volatile.Read(ref visualOffset);
+    public ItemStack? Tap { get; private set; }
+    public BlockPos? Root { get; private set; }
+    private string? supportCode;
+    public bool HasBucket => bucket != null;
     public BlockPos TapPosition => ((BlockHangingBucket)Block).TapPosition(Pos);
 
     public override void Initialize(ICoreAPI api)
     {
         base.Initialize(api);
         if (api.Side == EnumAppSide.Server) RegisterGameTickListener(Tick, 30000);
+    }
+
+    internal bool InstallTap(BlockPos root, AssetLocation support, ItemStack tap)
+    {
+        if (!TapRegistry.TryMove(Api.World, null, root, Pos)) return false;
+        Root = root.Copy();
+        Tap = tap;
+        supportCode = support.ToString();
+        MarkDirty(true);
+        return true;
+    }
+
+    internal bool RefreshTapRoot()
+    {
+        if (Tap == null || !HasSupport()) return false;
+        TreeInspection result = TreeInspector.FindRoot(new TreeWorld(Api.World.BlockAccessor, Pos.dimension),
+            TreeWorld.Position(TapPosition));
+        if (!result.Valid) return false;
+        BlockPos root = TreeWorld.Position(result.Root, Pos.dimension);
+        if (!TapRegistry.TryMove(Api.World, Root, root, Pos)) return false;
+        if (Root?.Equals(root) != true)
+        {
+            Root = root;
+            MarkDirty();
+        }
+        return true;
+    }
+
+    internal void HangBucket(IPlayer player)
+    {
+        if (Tap == null || HasBucket || !HasSupport()) return;
+        ItemSlot slot = player.InventoryManager.ActiveHotbarSlot;
+        if (slot.Itemstack?.Block is not BlockBucket vanilla || vanilla.Code != new AssetLocation("game:woodbucket")
+            || !vanilla.IsEmpty(slot.Itemstack))
+        {
+            Interaction.Error(Api, player, "empty-bucket-required");
+            return;
+        }
+        ItemStack stored = slot.Itemstack.Clone();
+        stored.StackSize = 1;
+        Attach(stored);
+        if (player.WorldData.CurrentGameMode != EnumGameMode.Creative) slot.TakeOut(1);
+        slot.MarkDirty();
     }
 
     public void Attach(ItemStack storedBucket)
@@ -35,14 +84,23 @@ public sealed class BlockEntityHangingBucket : BlockEntity
     public void CheckSupport()
     {
         if (Api.World.BlockAccessor.GetChunkAtBlockPos(TapPosition) == null) return;
-        if (Api.World.BlockAccessor.GetBlock(TapPosition) is not BlockTappedLog tapped
-            || !TapPosition.AddCopy(tapped.TapFace).Equals(Pos)) DropAndRemove();
+        if (!HasSupport()) DropAndRemove();
+    }
+
+    private bool HasSupport()
+    {
+        Block support = Api.World.BlockAccessor.GetBlock(TapPosition);
+        return Block is BlockTapAttachment
+            ? supportCode != null && support.Code?.ToString() == supportCode
+            : support is BlockTappedLog tapped && TapPosition.AddCopy(tapped.TapFace).Equals(Pos);
     }
 
     private void Tick(float dt)
     {
         CheckSupport();
-        if (!removing) UpdateProduction();
+        if (removing) return;
+        if (Tap != null) RefreshTapRoot();
+        if (HasBucket) UpdateProduction();
     }
 
     private void UpdateProduction()
@@ -61,6 +119,7 @@ public sealed class BlockEntityHangingBucket : BlockEntity
 
     public void Interact(IPlayer player, bool remove)
     {
+        if (!HasBucket) return;
         UpdateProduction();
         int count = production.Collect();
         if (count > 0) Interaction.GiveOrDrop(Api.World, player,
@@ -69,6 +128,13 @@ public sealed class BlockEntityHangingBucket : BlockEntity
         {
             // Resin is a discrete vanilla item: only complete units are collectible.
             if (bucket != null) Interaction.GiveOrDrop(Api.World, player, bucket.Clone(), Pos);
+            if (Block is BlockTapAttachment)
+            {
+                bucket = null;
+                production = new ResinProduction(0, Api.World.Calendar.TotalHours);
+                MarkDirty(true);
+                return;
+            }
             removing = true;
             Api.World.BlockAccessor.SetBlock(0, Pos);
         }
@@ -77,8 +143,9 @@ public sealed class BlockEntityHangingBucket : BlockEntity
 
     public ItemStack[] GetContents()
     {
-        if (Api.Side == EnumAppSide.Server) UpdateProduction();
+        if (HasBucket && Api.Side == EnumAppSide.Server) UpdateProduction();
         var contents = new List<ItemStack>();
+        if (Tap != null) contents.Add(Tap.Clone());
         if (bucket != null) contents.Add(bucket.Clone());
         int count = (int)Math.Floor(production.Amount + 1e-9);
         if (count > 0) contents.Add(new ItemStack(Api.World.GetItem(new AssetLocation("game:resin")), count));
@@ -98,6 +165,15 @@ public sealed class BlockEntityHangingBucket : BlockEntity
     {
         base.ToTreeAttributes(tree);
         tree.SetItemstack("bucket", bucket);
+        if (Tap != null) tree.SetItemstack("installedTap", Tap);
+        if (Root != null)
+        {
+            tree.SetInt("tapRootX", Root.X);
+            tree.SetInt("tapRootY", Root.Y);
+            tree.SetInt("tapRootZ", Root.Z);
+            tree.SetInt("tapRootDimension", Root.dimension);
+        }
+        if (supportCode != null) tree.SetString("supportCode", supportCode);
         tree.SetDouble("resin", production.Amount);
         tree.SetDouble("lastHours", production.LastHours);
         tree.SetInt("capacity", capacity);
@@ -106,6 +182,11 @@ public sealed class BlockEntityHangingBucket : BlockEntity
     public override void FromTreeAttributes(ITreeAttribute tree, IWorldAccessor worldForResolving)
     {
         base.FromTreeAttributes(tree, worldForResolving);
+        Tap = tree.GetItemstack("installedTap");
+        Tap?.ResolveBlockOrItem(worldForResolving);
+        supportCode = tree.GetString("supportCode");
+        Root = tree.HasAttribute("tapRootY") ? new BlockPos(tree.GetInt("tapRootX"), tree.GetInt("tapRootY"),
+            tree.GetInt("tapRootZ"), tree.GetInt("tapRootDimension")) : null;
         bucket = tree.GetItemstack("bucket");
         bucket?.ResolveBlockOrItem(worldForResolving);
         production = new ResinProduction(tree.GetDouble("resin"), tree.GetDouble("lastHours"));
@@ -117,28 +198,55 @@ public sealed class BlockEntityHangingBucket : BlockEntity
     public override bool OnTesselation(ITerrainMeshPool mesher, ITesselatorAPI tesselator)
     {
         if (Api is not ICoreClientAPI capi) return true;
-        if (mesh == null)
+        BlockFacing face = ((BlockHangingBucket)Block).TapFace;
+        if (Block is BlockTapAttachment)
         {
-            if (capi.World.GetBlock(new AssetLocation("game:woodbucket")) is not BlockBucket vanilla) return true;
-            mesh = vanilla.GenMesh(capi, null, Pos);
-            if (production.Amount > 0)
-            {
-                Shape shape = Shape.TryGet(capi, new AssetLocation("resingrove:shapes/block/resinsurface.json"));
-                tesselator.TesselateShape(Block, shape, out MeshData surface);
-                surface.Translate(0, 0.1f + 0.4f * (float)Math.Clamp(production.Amount / capacity, 0, 1), 0);
-                mesh.AddMeshData(surface);
-            }
-            BlockFacing side = BlockFacing.FromCode(Block.Variant["side"]);
-            mesh.Rotate(new Vec3f(0.5f, 0.5f, 0.5f), 0, BlockEntityTappedLog.FacingRotation(side), 0);
-            // Move toward the trunk: the vanilla handle meets the protruding tap.
-            mesh.Translate(-side.Normali.X * 0.18f, 0.05f, -side.Normali.Z * 0.18f);
+            var tapItem = Tap?.Item;
+            if (tapItem == null) return true;
+            Block support = capi.World.BlockAccessor.GetBlock(TapPosition);
+            float offset = TapMount.SurfaceOffset(capi, support, TapPosition, face);
+            var texture = new BlockEntityTappedLog.TapTextureSource(tesselator.GetTextureSource(Block), tapItem.Variant["metal"]);
+            tesselator.TesselateItem(tapItem, out MeshData installed, texture);
+            Volatile.Write(ref visualOffset, offset);
+            TapMount.ExtendStem(installed, offset);
+            installed.Translate(0, 0, 1 - offset);
+            installed.Rotate(new Vec3f(0.5f, 0.5f, 0.5f), 0, BlockEntityTappedLog.FacingRotation(face), 0);
+            mesher.AddMeshData(installed);
+            if (HasBucket && BuildBucketMesh(capi, tesselator, face, offset) is { } attachedBucket)
+                mesher.AddMeshData(attachedBucket);
         }
-        mesher.AddMeshData(mesh);
+        else
+        {
+            mesh ??= BuildBucketMesh(capi, tesselator, face, 0);
+            if (mesh != null) mesher.AddMeshData(mesh);
+        }
         return true;
+    }
+
+    private MeshData? BuildBucketMesh(ICoreClientAPI capi, ITesselatorAPI tesselator, BlockFacing face, float offset)
+    {
+        if (capi.World.GetBlock(new AssetLocation("game:woodbucket")) is not BlockBucket vanilla) return null;
+        MeshData bucketMesh = vanilla.GenMesh(capi, null, Pos);
+        if (production.Amount > 0)
+        {
+            Shape shape = Shape.TryGet(capi, new AssetLocation("resingrove:shapes/block/resinsurface.json"));
+            tesselator.TesselateShape(Block, shape, out MeshData surface);
+            surface.Translate(0, 0.1f + 0.4f * (float)Math.Clamp(production.Amount / capacity, 0, 1), 0);
+            bucketMesh.AddMeshData(surface);
+        }
+        bucketMesh.Rotate(new Vec3f(0.5f, 0.5f, 0.5f), 0, BlockEntityTappedLog.FacingRotation(face), 0);
+        float translation = offset - 0.18f;
+        bucketMesh.Translate(face.Normali.X * translation, 0.05f, face.Normali.Z * translation);
+        return bucketMesh;
     }
 
     public override void GetBlockInfo(IPlayer forPlayer, StringBuilder dsc)
     {
+        if (Block is BlockTapAttachment && !HasBucket)
+        {
+            dsc.AppendLine(Lang.Get("resingrove:tap-info"));
+            return;
+        }
         dsc.AppendLine(Lang.Get("resingrove:bucket-contents", (int)Math.Floor(production.Amount + 1e-9), capacity));
         dsc.AppendLine(Lang.Get("resingrove:bucket-controls"));
     }

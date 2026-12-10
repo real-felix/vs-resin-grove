@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Attach newly installed taps without replacing the original log, preserving tree geometry and felling behavior.
+- Extend the installed tap into thinner trunks and follow the bark surface when a block exposes its shape.
+- Keep existing tapped logs, hanging buckets, and resin working after upgrade.
+
 ## 1.0.2
 
 - Align hot taps with the jaws of wooden and metal tongs instead of using the generic floating pose.

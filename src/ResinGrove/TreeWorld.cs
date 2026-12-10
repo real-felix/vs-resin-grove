@@ -18,7 +18,15 @@ public sealed class TreeWorld(IBlockAccessor accessor, int dimension) : ITreeWor
         string? wood = block.Variant?["wood"];
         if (block is BlockTappedLog) return new(TreeCellKind.TappedLog, wood);
         if (block.Code?.Domain == "game" && block.Code.Path.StartsWith("log-grown-", StringComparison.Ordinal))
+        {
+            foreach (BlockFacing face in BlockFacing.HORIZONTALS)
+            {
+                BlockPos adjacent = pos.AddCopy(face);
+                if (accessor.GetBlock(adjacent) is BlockTapAttachment attachment && attachment.TapFace == face)
+                    return new(TreeCellKind.TappedLog, wood);
+            }
             return new(TreeCellKind.GrownLog, wood);
+        }
         if (block.BlockMaterial == EnumBlockMaterial.Leaves) return new(TreeCellKind.Leaves, wood);
         if (block.SideSolid[BlockFacing.UP.Index] && block.BlockMaterial is
             EnumBlockMaterial.Soil or EnumBlockMaterial.Stone or EnumBlockMaterial.Sand or EnumBlockMaterial.Gravel)

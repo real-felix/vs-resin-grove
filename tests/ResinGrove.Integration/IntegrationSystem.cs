@@ -1,5 +1,6 @@
 using ResinGrove.Core;
 using Newtonsoft.Json.Linq;
+using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
@@ -14,6 +15,7 @@ public sealed class IntegrationSystem : ModSystem
     private const string PhaseKey = "resingrove-integration-phase";
     private ICoreServerAPI api = null!;
     private readonly BlockPos root = new(512016, 220, 512016);
+    private BlockPos BareLegacyRoot => root.AddCopy(-6, 0, 0);
     private BlockPos TapPos => root.UpCopy(1);
     private BlockPos BucketPos => TapPos.AddCopy(BlockFacing.NORTH);
     private BlockPos LeftRoot => root.AddCopy(6, 0, 0);
@@ -34,8 +36,12 @@ public sealed class IntegrationSystem : ModSystem
     {
         try
         {
-            if (api.WorldManager.SaveGame.GetData(PhaseKey) == null) FirstRun();
-            else SecondRun();
+            byte[]? phase = api.WorldManager.SaveGame.GetData(PhaseKey);
+            if (phase == null) FirstRun();
+#if !LEGACY_FIXTURE
+            else if (phase[0] == 1) SecondRun();
+            else ThirdRun();
+#endif
             api.Logger.Notification("RESINGROVE INTEGRATION PASS");
         }
         catch (Exception e) { api.Logger.Error("RESINGROVE INTEGRATION FAIL: {0}", e); }
@@ -91,10 +97,26 @@ public sealed class IntegrationSystem : ModSystem
         bucket.ToTreeAttributes(state);
         Check(state.GetDouble("resin") >= 1.5 && state.GetDouble("resin") < 1.6, "Fractional progress retained");
         PrepareLegacyTap();
+        BuildPine(BareLegacyRoot);
+        BlockPos bare = BareLegacyRoot.UpCopy();
+        blocks.SetBlock(Block("resingrove:tappedlog-pine-ud-south").Id, bare);
+        ((BlockEntityTappedLog)blocks.GetBlockEntity(bare)).Install(BareLegacyRoot, TapStack());
         api.WorldManager.SaveGame.StoreData(PhaseKey, new byte[] { 1 });
         api.Logger.Notification("RESINGROVE: registered recipes, tree validation, drops, production verified; saving for restart");
     }
 
+    private void BuildPine(BlockPos stem)
+    {
+        var blocks = api.World.BlockAccessor;
+        blocks.SetBlock(Block("game:soil-medium-normal").Id, stem.DownCopy());
+        for (int y = 0; y <= 4; y++) blocks.SetBlock(Block("game:log-grown-pine-ud").Id, stem.UpCopy(y));
+        blocks.SetBlock(Block("game:leaves-grown-pine").Id, stem.AddCopy(1, 4, 0));
+        blocks.SetBlock(Block("game:leaves-grown-pine").Id, stem.AddCopy(-1, 4, 0));
+    }
+
+    private ItemStack TapStack() => new(api.World.GetItem(new AssetLocation("resingrove:tap-copper")));
+
+#if !LEGACY_FIXTURE
     private void SecondRun()
     {
         Check(api.ModLoader.GetModSystem<ResinGroveSystem>().Config.HoursPerResin == null,
@@ -110,11 +132,76 @@ public sealed class IntegrationSystem : ModSystem
         Check(contents.Any(s => s.Collectible.Code.Path == "woodbucket")
             && contents.Any(s => s.Collectible.Code.Path == "resin" && s.StackSize >= 1), "Bucket and resin survived restart");
         CheckLegacyMigration();
+        Check(blocks.GetBlockEntity(BareLegacyRoot.UpCopy()) is BlockEntityTappedLog { Tap: not null }
+            && TapRegistry.IsReserved(api.World, BareLegacyRoot), "Old bare tap and reservation survived upgrade");
         blocks.SetBlock(0, TapPos);
         Check(blocks.GetBlock(BucketPos).Id == 0, "Removing tapped log safely removes hanging bucket");
         Check(blocks.GetChunkAtBlockPos(root).GetModdata(RegistryKey) == null, "Removing tap releases root reservation");
-        api.Logger.Notification("RESINGROVE: restart persistence and support removal verified");
+        CheckNewAttachment();
+        CheckMountGeometry();
+        api.WorldManager.SaveGame.StoreData(PhaseKey, new byte[] { 2 });
+        api.Logger.Notification("RESINGROVE: old bare tap and filled bucket survived; new attachments and model edge cases verified");
     }
+
+    private void CheckNewAttachment()
+    {
+        var blocks = api.World.BlockAccessor;
+        BuildPine(root);
+        Block original = blocks.GetBlock(TapPos);
+        Check(BlockTapAttachment.TryInstall(api.World, BucketPos, BlockFacing.NORTH, root, original.Code, TapStack()),
+            "Install a tap beside the existing grown log");
+        Check(blocks.GetBlock(TapPos).Id == original.Id, "Tapping does not replace the grown log");
+        var attachment = (BlockEntityHangingBucket)blocks.GetBlockEntity(BucketPos);
+        Check(!attachment.HasBucket && attachment.GetContents().Length == 1, "Bare tap drops only its own item");
+        Check(TapRegistry.IsReserved(api.World, root), "New tap reserves the actual tree root");
+        Check(TreeInspector.Inspect(new TreeWorld(blocks, 0), TreeWorld.Position(TapPos)).Error == "already-tapped",
+            "New attachment is detected by trunk inspection");
+        attachment.Attach(new ItemStack(Block("game:woodbucket")));
+        var state = new TreeAttribute();
+        attachment.ToTreeAttributes(state);
+        state.SetDouble("resin", 1.25);
+        attachment.FromTreeAttributes(state, api.World);
+        attachment.MarkDirty();
+    }
+
+    private void ThirdRun()
+    {
+        var blocks = api.World.BlockAccessor;
+        Check(blocks.GetBlock(TapPos).Code.Path == "log-grown-pine-ud", "Grown log survives reload");
+        var attachment = (BlockEntityHangingBucket)blocks.GetBlockEntity(BucketPos);
+        Check(attachment.HasBucket && attachment.Tap?.Item?.Code.Path == "tap-copper"
+            && attachment.Root?.Equals(root) == true && TapRegistry.IsReserved(api.World, root),
+            "Attachment, bucket, metal, and reservation survive reload");
+        var state = new TreeAttribute();
+        attachment.ToTreeAttributes(state);
+        Check(state.GetDouble("resin") >= 1.25, "New attachment retains fractional resin");
+        blocks.SetBlock(0, TapPos);
+        Check(blocks.GetBlock(TapPos).Id == 0, "Fixture removed the original log");
+        // The game may dispatch the neighbour update on a later tick. Exercise the same
+        // support check used by neighbour updates and by the periodic fallback.
+        attachment.CheckSupport();
+        Check(blocks.GetBlock(BucketPos).Id == 0, "Removing the original log removes its attachment");
+        Check(!TapRegistry.IsReserved(api.World, root), "Removing the original log releases its reservation");
+    }
+
+    private static void CheckMountGeometry()
+    {
+        foreach (BlockFacing face in BlockFacing.HORIZONTALS)
+        foreach (float width in new[] { 0.125f, 1f, 1.75f })
+        {
+            MeshData mesh = CubeMeshUtil.GetCube();
+            for (int i = 0; i < mesh.VerticesCount * 3; i++)
+                mesh.xyz[i] = mesh.xyz[i] * (i % 3 == 1 ? 0.5f : width / 2) + 0.5f;
+            float expected = (width - 1) / 2;
+            float? offset = TapMount.SampleMesh(mesh, face);
+            Check(offset is float value && Math.Abs(value - expected) < 1e-5f,
+                $"Bark surface at spout height for {face.Code}, width {width}: {offset} vs {expected}");
+        }
+        Check(TapMount.StemDepth > (1 - 0.0625f) / 2,
+            "Extended stem bridges even the thinnest centered trunk without a visible mesh");
+    }
+
+#endif
 
     private void PrepareLegacyTap()
     {

@@ -25,6 +25,11 @@ internal static class TapRegistry
             // A legacy canopy-wide reservation may point at a different trunk.
             if (!be.RefreshRoot() || be.Root == null || be.Root.Equals(root)) return true;
         }
+        else if (world.BlockAccessor.GetBlock(tap) is BlockTapAttachment)
+        {
+            if (world.BlockAccessor.GetBlockEntity(tap) is not BlockEntityHangingBucket be
+                || !be.RefreshTapRoot() || be.Root?.Equals(root) != false) return true;
+        }
         Release(world, root, tap);
         return false;
     }
@@ -52,7 +57,7 @@ internal static class TapRegistry
             {
                 // Preserve any live or unloaded competing reservation; never overwrite it.
                 if (world.BlockAccessor.GetChunkAtBlockPos(owner) == null
-                    || world.BlockAccessor.GetBlock(owner) is BlockTappedLog) return false;
+                    || world.BlockAccessor.GetBlock(owner) is BlockTappedLog or BlockTapAttachment) return false;
             }
         }
         if (!alreadyOwned) Reserve(world, root, tap);

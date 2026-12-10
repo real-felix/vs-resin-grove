@@ -27,24 +27,15 @@ public sealed class ItemTreeTap : Item
         BlockPos bucketPos = blockSel.Position.AddCopy(blockSel.Face);
         if (!world.Claims.TryAccess(player, root, EnumBlockAccessFlags.BuildOrBreak)
             || !world.Claims.TryAccess(player, bucketPos, EnumBlockAccessFlags.BuildOrBreak)) return;
-        if (world.BlockAccessor.GetBlock(bucketPos).Id != 0
+        if (world.BlockAccessor.GetChunkAtBlockPos(bucketPos) == null
+            || world.BlockAccessor.GetBlock(bucketPos).Id != 0
             || world.BlockAccessor.GetBlock(bucketPos, BlockLayersAccess.Fluid).Id != 0)
         { Interaction.Error(api, player, "tap-space-required"); return; }
 
         Block original = world.BlockAccessor.GetBlock(blockSel.Position);
-        if (original.Variant == null) return;
-        Block? tapped = world.GetBlock(new AssetLocation("resingrove",
-            $"tappedlog-{original.Variant["wood"]}-{original.Variant["rotation"]}-{blockSel.Face.Code}"));
-        if (tapped == null) return;
         ItemStack tap = slot.Itemstack.Clone();
         tap.StackSize = 1;
-        world.BlockAccessor.SetBlock(tapped.Id, blockSel.Position);
-        if (world.BlockAccessor.GetBlockEntity(blockSel.Position) is not BlockEntityTappedLog be)
-        {
-            world.BlockAccessor.SetBlock(original.Id, blockSel.Position);
-            return;
-        }
-        be.Install(root, tap);
+        if (!BlockTapAttachment.TryInstall(world, bucketPos, blockSel.Face, root, original.Code, tap)) return;
         if (player.WorldData.CurrentGameMode != EnumGameMode.Creative) slot.TakeOut(1);
         slot.MarkDirty();
         world.PlaySoundAt(new AssetLocation("game:sounds/block/ingot"), byEntity, player);

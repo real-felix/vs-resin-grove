@@ -6,8 +6,12 @@
     <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">$(VINTAGE_STORY)</VintageStoryPath>
     <VintageStoryPath Condition="'$(VintageStoryPath)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">/Applications/Vintage Story.app</VintageStoryPath>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(LegacyAssembly)' != ''">
+    <DefineConstants>$(DefineConstants);LEGACY_FIXTURE</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/ResinGrove/ResinGrove.csproj" />
+    <ProjectReference Include="../../src/ResinGrove/ResinGrove.csproj" Condition="'$(LegacyAssembly)' == ''" />
+    <Reference Include="ResinGrove" Condition="'$(LegacyAssembly)' != ''"><HintPath>$(LegacyAssembly)</HintPath><Private>false</Private></Reference>
     <Reference Include="VintagestoryAPI"><HintPath>$(VintageStoryPath)/VintagestoryAPI.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="VSSurvivalMod"><HintPath>$(VintageStoryPath)/Mods/VSSurvivalMod.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="VSEssentials"><HintPath>$(VintageStoryPath)/Mods/VSEssentials.dll</HintPath><Private>false</Private></Reference>

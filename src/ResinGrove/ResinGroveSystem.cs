@@ -1,5 +1,6 @@
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
+using Vintagestory.API.MathTools;
 using Vintagestory.GameContent;
 
 namespace ResinGrove;
@@ -42,6 +43,7 @@ public sealed class ResinGroveSystem : ModSystem
     {
         api.RegisterItemClass("ResinGroveTap", typeof(ItemTreeTap));
         api.RegisterBlockClass("ResinGroveTappedLog", typeof(BlockTappedLog));
+        api.RegisterBlockClass("ResinGroveTapAttachment", typeof(BlockTapAttachment));
         api.RegisterBlockClass("ResinGroveHangingBucket", typeof(BlockHangingBucket));
         api.RegisterBlockEntityClass("ResinGroveTappedLog", typeof(BlockEntityTappedLog));
         api.RegisterBlockEntityClass("ResinGroveHangingBucket", typeof(BlockEntityHangingBucket));
@@ -52,5 +54,19 @@ public sealed class ResinGroveSystem : ModSystem
         Config = api.LoadModConfig<ResinGroveConfig>("resingrove.json") ?? new();
         Config.Validate();
         api.StoreModConfig(Config, "resingrove.json");
+        api.Event.DidBreakBlock += (_, oldBlockId, selection) =>
+        {
+            Block oldBlock = api.World.GetBlock(oldBlockId);
+            if (oldBlock.Code?.Domain != "game" || !oldBlock.Code.Path.StartsWith("log-grown-", StringComparison.Ordinal))
+                return;
+            foreach (BlockFacing face in BlockFacing.HORIZONTALS)
+            {
+                BlockPos adjacent = selection.Position.AddCopy(face);
+                if (api.World.BlockAccessor.GetBlock(adjacent) is BlockTapAttachment attachment
+                    && attachment.TapFace == face
+                    && api.World.BlockAccessor.GetBlockEntity(adjacent) is BlockEntityHangingBucket be)
+                    be.CheckSupport();
+            }
+        };
     }
 }
