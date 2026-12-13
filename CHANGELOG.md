@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+- Right-click a tree tap with a crowbar to pry it out using the vanilla crowbar swing, without chopping the tree.
+- Prying drops the tap, any hanging bucket, and whole resin items. On older tapped logs, it restores the grown log in its original orientation.
+
 ## 1.1.0
 
 - Attach newly installed taps without replacing the original log, preserving tree geometry and felling behavior.

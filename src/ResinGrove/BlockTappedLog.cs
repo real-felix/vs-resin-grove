@@ -16,9 +16,15 @@ public sealed class BlockTappedLog : BlockLog
 
     public override bool OnBlockInteractStart(IWorldAccessor world, IPlayer byPlayer, BlockSelection blockSel)
     {
+        ItemSlot slot = byPlayer.InventoryManager.ActiveHotbarSlot;
+        if (slot.Itemstack?.Item is ItemCrowbar crowbar)
+        {
+            PryTap(world, byPlayer, blockSel.Position, slot, crowbar);
+            return true;
+        }
+
         if (world.Side == EnumAppSide.Client) return true;
         if (!world.Claims.TryAccess(byPlayer, blockSel.Position, EnumBlockAccessFlags.BuildOrBreak)) return true;
-        ItemSlot slot = byPlayer.InventoryManager.ActiveHotbarSlot;
         if (slot.Itemstack?.Block is not BlockBucket bucket || bucket.Code != new AssetLocation("game:woodbucket"))
         { Interaction.Error(api, byPlayer, "empty-bucket-required"); return true; }
         if (!bucket.IsEmpty(slot.Itemstack))
@@ -41,6 +47,30 @@ public sealed class BlockTappedLog : BlockLog
         if (byPlayer.WorldData.CurrentGameMode != EnumGameMode.Creative) slot.TakeOut(1);
         slot.MarkDirty();
         return true;
+    }
+
+    private void PryTap(IWorldAccessor world, IPlayer player, BlockPos pos, ItemSlot slot, ItemCrowbar crowbar)
+    {
+        if (!world.Claims.TryAccess(player, pos, EnumBlockAccessFlags.BuildOrBreak)
+            || world.BlockAccessor.GetBlockEntity(pos) is not BlockEntityTappedLog { Tap: { } tap })
+            return;
+
+        // Replacing a legacy tapped log also drops any bucket attached to it.
+        BlockPos bucketPos = pos.AddCopy(TapFace);
+        if (world.BlockAccessor.GetChunkAtBlockPos(bucketPos) == null
+            || (world.BlockAccessor.GetBlockEntity(bucketPos) is BlockEntityHangingBucket bucket
+                && bucket.TapPosition.Equals(pos)
+                && !world.Claims.TryAccess(player, bucketPos, EnumBlockAccessFlags.BuildOrBreak)))
+            return;
+
+        Block? grownLog = world.GetBlock(new AssetLocation("game", $"log-grown-{Variant["wood"]}-{Variant["rotation"]}"));
+        if (grownLog == null) return;
+
+        player.Entity.StartAnimation(crowbar.GetHeldTpUseAnimation(slot, player.Entity));
+        if (world.Side == EnumAppSide.Client) return;
+
+        world.BlockAccessor.SetBlock(grownLog.Id, pos);
+        world.SpawnItemEntity(tap.Clone(), pos.ToVec3d().Add(0.5, 0.5, 0.5));
     }
 
     public override ItemStack[] GetDrops(IWorldAccessor world, BlockPos pos, IPlayer byPlayer, float dropQuantityMultiplier = 1)

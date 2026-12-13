@@ -2,7 +2,7 @@
 
 A C# tree tapping mod for **Vintage Story 1.22.7 / .NET 10**. Install on both the client and server.
 
-**Release 1.1.0** · [GitHub](https://github.com/real-felix/vs-resin-grove) · [Report a bug](https://github.com/real-felix/vs-resin-grove/issues)
+**Release 1.2.0** · [GitHub](https://github.com/real-felix/vs-resin-grove) · [Report a bug](https://github.com/real-felix/vs-resin-grove/issues)
 
 <img src="modicon.png" alt="A copper tree tap and wooden bucket on a tree trunk" width="240" />
 
@@ -13,7 +13,7 @@ A C# tree tapping mod for **Vintage Story 1.22.7 / .NET 10**. Install on both th
 3. Right-click the tap with an **empty vanilla wooden bucket**. The bucket hangs in the neighboring block and fills with vanilla resin over game time.
 4. Right-click the bucket to collect complete resin items. **Shift + right-click** returns the empty bucket and all complete resin items. Items that do not fit your inventory drop beside the bucket.
 
-Breaking the tap or its support drops the tap and any hanging bucket and complete resin. Removing just the bucket leaves the tap installed. Older tapped logs and buckets remain usable as-is; reinstall the tap on a living trunk to use the new attachment. The installed stem extends into the trunk so it can meet thinner rendered logs without needing a tree-rendering mod.
+Right-click the tap with a crowbar to pry it out without breaking the tree. The tap, any hanging bucket, and complete resin drop to the ground. Breaking the tap or its support also drops those items. Removing just the bucket leaves the tap installed. For older taps, use the crowbar on the tapped log; this restores the original type and orientation of the grown log. The installed stem extends into the trunk so it can meet thinner rendered logs without needing a tree-rendering mod.
 
 The first server launch creates `ModConfig/resingrove.json`:
 
@@ -51,13 +51,13 @@ export VINTAGE_STORY="/path/to/Vintage Story"
 bash scripts/build.sh
 ```
 
-`DOTNET` can select a particular SDK executable. The build uses the installed game's assemblies; it downloads no game libraries or NuGet packages. It runs the logic checks, then creates `artifacts/resingrove-1.1.0.zip`. Copy that ZIP into the game's data-directory `Mods/` folder. Do not install the integration-check mod.
+`DOTNET` can select a particular SDK executable. The build uses the installed game's assemblies; it downloads no game libraries or NuGet packages. It runs the logic checks, then creates `artifacts/resingrove-1.2.0.zip`. Copy that ZIP into the game's data-directory `Mods/` folder. Do not install the integration-check mod.
 
 ## Publishing
 
 GitHub Actions runs on pushes, pull requests, and manual dispatch. It downloads the official **server-only** 1.22.7 archive, verifies its pinned SHA-256, runs the logic checks, builds the mod, validates the ZIP, and uploads it as a downloadable artifact. No game account credentials or repository secrets are required. The game assemblies are build inputs and are excluded from the release ZIP.
 
-Pushing a version tag also creates a **draft GitHub release** with the ZIP attached. Use `v1.1.0` for this version, matching `modinfo.json` and the project's `<Version>`. The first release's `v1` tag remains valid for its `1.0.0` metadata. GitHub releases are optional; players can download exclusively from Mod DB. A rerun leaves an existing release unchanged.
+Pushing a version tag also creates a **draft GitHub release** with the ZIP attached. Use `v1.2.0` for this version, matching `modinfo.json` and the project's `<Version>`. The first release's `v1` tag remains valid for its `1.0.0` metadata. GitHub releases are optional; players can download exclusively from Mod DB. A rerun leaves an existing release unchanged.
 
 For the first release:
 
@@ -68,11 +68,11 @@ For the first release:
 5. Tag the release commit and push the tag:
 
    ```sh
-   git tag -a v1.1.0 -m "Resin Grove 1.1.0"
-   git push origin v1.1.0
+   git tag -a v1.2.0 -m "Resin Grove 1.2.0"
+   git push origin v1.2.0
    ```
 
-6. Use the built `resingrove-1.1.0.zip` for distribution, from the workflow artifact or optional draft release. GitHub's automatically generated source archives are for source code.
+6. Use the built `resingrove-1.2.0.zip` for distribution, from the workflow artifact or optional draft release. GitHub's automatically generated source archives are for source code.
 7. Sign in to the [Vintage Story Mod DB](https://mods.vintagestory.at/), create a **Game Mod** entry for Resin Grove, and add its description, logo/gallery, source repository, issue tracker, and license. Set its side to **Universal** and explain that both client and server need it.
 8. Add a release, upload the built ZIP, select **Vintage Story 1.22.7** as the tested game version, add the changelog, and set the mod's status to **Published**. Keep the mod ID `resingrove` stable for future updates.
 

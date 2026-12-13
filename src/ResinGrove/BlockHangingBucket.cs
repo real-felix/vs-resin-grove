@@ -1,5 +1,6 @@
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
+using Vintagestory.GameContent;
 
 namespace ResinGrove;
 
@@ -55,6 +56,23 @@ public sealed class BlockTapAttachment : BlockHangingBucket
     private static readonly Cuboidf[] EastSelection = [new(0, 0.62f, 0.36f, 0.36f, 0.83f, 0.64f)];
     private static readonly Cuboidf[] SouthSelection = [new(0.36f, 0.62f, 0, 0.64f, 0.83f, 0.36f)];
     private static readonly Cuboidf[] WestSelection = [new(0.64f, 0.62f, 0.36f, 1, 0.83f, 0.64f)];
+
+    public override bool OnBlockInteractStart(IWorldAccessor world, IPlayer byPlayer, BlockSelection blockSel)
+    {
+        ItemSlot slot = byPlayer.InventoryManager.ActiveHotbarSlot;
+        if (slot.Itemstack?.Item is not ItemCrowbar crowbar)
+            return base.OnBlockInteractStart(world, byPlayer, blockSel);
+
+        BlockPos pos = blockSel.Position;
+        if (!world.Claims.TryAccess(byPlayer, pos, EnumBlockAccessFlags.BuildOrBreak)
+            || !world.Claims.TryAccess(byPlayer, TapPosition(pos), EnumBlockAccessFlags.BuildOrBreak)
+            || world.BlockAccessor.GetBlockEntity(pos) is not BlockEntityHangingBucket { Tap: not null } attachment)
+            return true;
+
+        byPlayer.Entity.StartAnimation(crowbar.GetHeldTpUseAnimation(slot, byPlayer.Entity));
+        if (world.Side == EnumAppSide.Server) attachment.DropAndRemove();
+        return true;
+    }
 
     internal static bool TryInstall(IWorldAccessor world, BlockPos pos, BlockFacing face, BlockPos root,
         AssetLocation support, ItemStack tap)
