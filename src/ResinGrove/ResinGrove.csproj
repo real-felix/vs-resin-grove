@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>ResinGrove</AssemblyName>
     <RootNamespace>ResinGrove</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">$(VINTAGE_STORY)</VintageStoryPath>
     <VintageStoryPath Condition="'$(VintageStoryPath)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">/Applications/Vintage Story.app</VintageStoryPath>
     <PackageDirectory>$(MSBuildProjectDirectory)/../../artifacts/resingrove</PackageDirectory>
@@ -17,7 +17,7 @@
     <Reference Include="Newtonsoft.Json"><HintPath>$(VintageStoryPath)/Lib/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <Target Name="CheckGamePath" BeforeTargets="ResolveReferences" Condition="!Exists('$(VintageStoryPath)/VintagestoryAPI.dll')">
-    <Error Text="Set VINTAGE_STORY or -p:VintageStoryPath to your Vintage Story 1.22.7 installation." />
+    <Error Text="Set VINTAGE_STORY or -p:VintageStoryPath to a Vintage Story 1.22.0 or later installation." />
   </Target>
   <Target Name="Package" DependsOnTargets="Build">
     <RemoveDir Directories="$(PackageDirectory)" />

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Lower the minimum Vintage Story version to 1.22.0 for both game and survival. The release is built against 1.22.0 so it no longer requires patch 1.22.7.
+
 ## 1.2.0
 
 - Right-click a tree tap with a crowbar to pry it out using the vanilla crowbar swing, without chopping the tree.

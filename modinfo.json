@@ -4,10 +4,10 @@
   "name": "Resin Grove",
   "description": "Smith tree taps, hang wooden buckets, and harvest resin from living pine and acacia trees.",
   "authors": ["Felix"],
-  "version": "1.2.0",
+  "version": "1.2.1",
   "website": "https://github.com/real-felix/vs-resin-grove",
   "side": "Universal",
   "requiredOnClient": true,
   "requiredOnServer": true,
-  "dependencies": { "game": "1.22.7", "survival": "1.22.7" }
+  "dependencies": { "game": "1.22.0", "survival": "1.22.0" }
 }

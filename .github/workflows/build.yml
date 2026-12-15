@@ -15,8 +15,8 @@ jobs:
     outputs:
       version: ${{ steps.metadata.outputs.version }}
     env:
-      VS_VERSION: 1.22.7
-      VS_SERVER_SHA256: a7d4a520604590a96de812ee6c6baf4404d43d86cf1ec4fbac1b3a580b52c847
+      VS_VERSION: 1.22.0
+      VS_SERVER_SHA256: 72c921d6e24bb4785881c94d7149bf3a6257a4ab27a37fc38d629103502ac6ab
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
     steps:
@@ -49,6 +49,10 @@ jobs:
 
       - name: Test and package
         run: bash scripts/build.sh
+
+      - name: Check release on the minimum game version
+        if: github.ref_type == 'tag'
+        run: python3 scripts/integration.py
 
       - name: Upload installable ZIP
         uses: actions/upload-artifact@v7
